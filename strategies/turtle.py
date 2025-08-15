@@ -45,8 +45,11 @@ class TurtleStrategy(Strategy):
         exit_signal = closes.iloc[-1] <= low_m.shift(1).iloc[-1]
 
         # Dynamic exit logic
+        # 一旦价格超过gain_level，如果价格回落到safe_level，就退出
+        gain_level = 1.10
+        safe_level = 1.02
         if position.qty > 0 and not self.dynamic_exit_active and self.entry_price is not None:
-            if highs.iloc[-1] >= self.entry_price * 1.10:
+            if highs.iloc[-1] >= self.entry_price * gain_level:
                 self.dynamic_exit_active = True
 
         dynamic_exit = False
@@ -54,9 +57,9 @@ class TurtleStrategy(Strategy):
         if position.qty > 0 and self.dynamic_exit_active and self.entry_price is not None:
             M = self.exit_lookback
             low_m_window = lows.iloc[-M:] if len(lows) >= M else lows
-            price_102 = self.entry_price * 1.02
+            safe_price = self.entry_price * safe_level
             if not low_m_window.empty:
-                dynamic_exit_line = max(low_m_window.min(), price_102)
+                dynamic_exit_line = max(low_m_window.min(), safe_price)
                 if closes.iloc[-2] <= dynamic_exit_line:
                     dynamic_exit = True
 
