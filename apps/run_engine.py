@@ -282,6 +282,15 @@ def main():
     mdd, mdd_bars = max_drawdown(eq)
     buyhold_equity = compute_buyhold(df, args.initial_cash, args.fee)
 
+    # Buy & Hold equity curve and max drawdown (Origin)
+    if len(df) >= 1:
+        buy_price = float(df["close"].iloc[0]) * (1 + args.fee)
+        units_bh = args.initial_cash / buy_price if buy_price > 0 else 0.0
+        bh_eq = pd.Series(units_bh * df["close"].astype(float).values, index=pd.to_datetime(df["date"].values)).sort_index()
+        origin_mdd, origin_mdd_bars = max_drawdown(bh_eq)
+    else:
+        origin_mdd, origin_mdd_bars = 0.0, 0.0
+
     # CAGR using timestamps
     if len(eq) >= 2:
         elapsed_years = (eq.index[-1] - eq.index[0]).days / 365.25
@@ -338,6 +347,7 @@ def main():
     print(f"Win Rate            : {win_rate:.2f}%")
     print(f"Sharpe (approx)     : {sr:.2f} (periods/year ~ {periods_per_year})")
     print(f"Max Drawdown        : {mdd * 100:.2f}% (bars ~ {mdd_bars:.0f})")
+    print(f"Origin Max Drawdown : {origin_mdd * 100:.2f}% (bars ~ {origin_mdd_bars:.0f})")
     print(f"CAGR                : {cagr * 100:.2f}% (years ~ {elapsed_years:.2f})")
     print(f"Exposure (bars)     : {exposure_pct * 100:.2f}%")
     print(f"Events Path         : {events_path}")
