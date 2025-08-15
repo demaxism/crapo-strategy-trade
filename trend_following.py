@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Crypto Dual-Model Backtester (Trend Following + Mean Reversion)
+Crypto Trend Following Strategy
 
 Usage examples:
   python3 crypto_dual_backtest.py --data BTC_USDT-1h.csv --tz UTC --strategy turtle --fee 0.0006
-  python3 crypto_dual_backtest.py --data BTC_USDT-1h.feather --strategy bb_revert --initial-cash 10000
   python3 crypto_dual_backtest.py --data BTC_USDT-1h.csv --plot
   python crypto_dual_backtest.py --data data/ETH_USDT-4h.feather --bt-from 2022-01-01 --strategy turtle --fee 0.0007 --plot
 
