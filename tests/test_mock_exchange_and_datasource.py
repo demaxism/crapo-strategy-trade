@@ -106,5 +106,77 @@ class TestLiveDataSourceImpl(unittest.TestCase):
         for hb in heartbeats:
             self.assertEqual(hb['bars_window'], [])
 
+class DummyStrategy:
+    def __init__(self):
+        self.called = 0
+    def save_state(self):
+        return {}
+    def load_state(self, state):
+        pass
+    @property
+    def name(self):
+        return "DummyStrategy"
+    def on_heartbeat(self, ctx):
+        self.called += 1
+        # On first heartbeat, send a buy order; otherwise, do nothing
+        if self.called == 1:
+            from core.models import Command
+            return [Command(type="EnterLong", params={})]
+        return []
+
+class TestEngineLiveMode(unittest.TestCase):
+    def test_engine_live_mode(self):
+        import tempfile
+        import os
+        from core.engine import Engine
+        from adapters.mock_exchange import MockExchange
+        from adapters.datasource import LiveDataSourceImpl
+        import datetime
+
+        # Create minimal bars for testing
+        now = datetime.datetime(2025, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        bars = [
+            {"time": now, "open": 100, "high": 110, "low": 90, "close": 105, "volume": 10},
+            {"time": now + datetime.timedelta(minutes=5), "open": 106, "high": 112, "low": 104, "close": 110, "volume": 12},
+            {"time": now + datetime.timedelta(minutes=10), "open": 111, "high": 115, "low": 109, "close": 113, "volume": 11},
+        ]
+        symbol = "TEST"
+        exchange = MockExchange({symbol: bars})
+        datasource = LiveDataSourceImpl(
+            exchange=exchange,
+            symbol=symbol,
+            start_time=now,
+            end_time=now + datetime.timedelta(minutes=10),
+            interval_minutes=5,
+            window_bars=2,
+        )
+        strategy = DummyStrategy()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = os.path.join(tmpdir, "state.json")
+            event_log_path = os.path.join(tmpdir, "events.jsonl")
+            engine = Engine(
+                datasource=datasource,
+                strategy=strategy,
+                event_log_path=event_log_path,
+                state_path=state_path,
+                fee=0.0,
+                slippage=0.0,
+                min_qty=0.0,
+                initial_cash=1000.0,
+            )
+            # Run live mode with no sleep for test speed
+            engine.run_live(interval_seconds=0)
+            # Check that the strategy was called for each heartbeat
+            self.assertEqual(strategy.called, 3)
+            # Check that the state file was created
+            self.assertTrue(os.path.exists(state_path))
+            # Check that the event log file was created
+            self.assertTrue(os.path.exists(event_log_path))
+            # Check that at least one order was filled (should be on the second tick)
+            with open(event_log_path, "r") as f:
+                events = f.readlines()
+            fill_events = [e for e in events if '"t": "fill"' in e]
+            self.assertGreaterEqual(len(fill_events), 1)
+
 if __name__ == "__main__":
     unittest.main()

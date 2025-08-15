@@ -111,3 +111,11 @@ Additionally implemented (not previously listed):
   - Designed to replace `BacktestDataSource` for real-time API polling and live simulation.
 
 - Added tests for mock_exchange and datasource adapters
+
+## 2025-08-16
+
+- Added real-time/live mode execution for the trading engine:
+  - Modified `core/engine.py` to support running in a real-time/live mode, with an infinite loop and a configurable delay (e.g., every 5 minutes) between heartbeats.
+  - Added a wrapper/config in `apps/run_engine.py` to run the Engine in live mode, simulating live strategy execution.
+  - The loop fetches data from a mock exchange, processes strategy logic, and sends simulated orders, with fills occurring on the next tick.
+  - Added a test to verify the new real-time/live mode feature.

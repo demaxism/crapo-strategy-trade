@@ -68,57 +68,77 @@ class Engine:
         self.pending_orders = state.get("pending_orders", [])
         self.params = state.get("params", {})
 
-    def run(self):
-        for heartbeat in self.datasource:
-            now = heartbeat["now"]
-            bars_window = heartbeat["bars_window"]
-            window_info = heartbeat["window_info"]
-            this_open = heartbeat.get("this_open")
-            next_open = heartbeat.get("next_open")
-            next_ts = heartbeat.get("next_ts")
+    def _process_heartbeat(self, heartbeat):
+        now = heartbeat["now"]
+        bars_window = heartbeat["bars_window"]
+        window_info = heartbeat["window_info"]
+        this_open = heartbeat.get("this_open")
+        next_open = heartbeat.get("next_open")
+        next_ts = heartbeat.get("next_ts")
 
-            # 1. Fill orders scheduled for this open
-            fills = []
-            for order in list(self.pending_orders):
-                if order.exec_at_bar == now and order.status == "pending":
-                    fill_list = self.oms.fill_orders([order], now, this_open)
-                    if fill_list:
-                        fills.extend(fill_list)
-                        self.oms.update_portfolio(self.portfolio, fill_list, order.side)
-                        # Log each fill with executed price and side
-                        for f in fill_list:
-                            self.event_log.write_event(fill_event(now, order.side, f.price, f.qty, f.fee))
-                        order.status = "filled"
-            self.pending_orders = [o for o in self.pending_orders if o.status != "filled"]
+        # 1. Fill orders scheduled for this open
+        fills = []
+        for order in list(self.pending_orders):
+            if order.exec_at_bar == now and order.status == "pending":
+                fill_list = self.oms.fill_orders([order], now, this_open)
+                if fill_list:
+                    fills.extend(fill_list)
+                    self.oms.update_portfolio(self.portfolio, fill_list, order.side)
+                    # Log each fill with executed price and side
+                    for f in fill_list:
+                        self.event_log.write_event(fill_event(now, order.side, f.price, f.qty, f.fee))
+                    order.status = "filled"
+        self.pending_orders = [o for o in self.pending_orders if o.status != "filled"]
 
-            # 2. Build context and call strategy
-            ctx = StrategyContext(
-                bars=bars_window,
-                position=self.portfolio.position,
-                clock=now,
-                params=self.params,
-                portfolio=self.portfolio,
-            )
-            self.event_log.write_event(heartbeat_event(now, window_info.get("tf", ""), window_info))
-            commands = self.strategy.on_heartbeat(ctx)
-            self.event_log.write_event(strategy_commands_event(now, [c.__dict__ for c in commands]))
+        # 2. Build context and call strategy
+        ctx = StrategyContext(
+            bars=bars_window,
+            position=self.portfolio.position,
+            clock=now,
+            params=self.params,
+            portfolio=self.portfolio,
+        )
+        self.event_log.write_event(heartbeat_event(now, window_info.get("tf", ""), window_info))
+        commands = self.strategy.on_heartbeat(ctx)
+        self.event_log.write_event(strategy_commands_event(now, [c.__dict__ for c in commands]))
 
-            # 3. Schedule commands for next open
-            orders = self.oms.process_commands(commands, self.portfolio, next_open, next_ts)
-            for order in orders:
-                self.pending_orders.append(order)
-                self.event_log.write_event(order_submitted_event(now, order.side, order.qty, order.exec_at_bar))
+        # 3. Schedule commands for next open
+        orders = self.oms.process_commands(commands, self.portfolio, next_open, next_ts)
+        for order in orders:
+            self.pending_orders.append(order)
+            self.event_log.write_event(order_submitted_event(now, order.side, order.qty, order.exec_at_bar))
 
-            # 4. Mark-to-market equity and log portfolio snapshot
-            mark_price = None
+        # 4. Mark-to-market equity and log portfolio snapshot
+        mark_price = None
+        # Support both DataFrame and list of dicts for bars_window
+        if hasattr(bars_window, "empty"):
             if not bars_window.empty:
                 mark_price = float(bars_window["close"].iloc[-1])
-            elif this_open is not None:
-                mark_price = float(this_open)
-            self.portfolio.equity = float(self.portfolio.cash + self.portfolio.position.qty * (mark_price if mark_price is not None else 0.0))
-            self.event_log.write_event(portfolio_event(now, self.portfolio.cash, self.portfolio.position.__dict__, self.portfolio.equity, price=mark_price))
+        elif isinstance(bars_window, list) and bars_window:
+            mark_price = float(bars_window[-1]["close"])
+        elif this_open is not None:
+            mark_price = float(this_open)
+        self.portfolio.equity = float(self.portfolio.cash + self.portfolio.position.qty * (mark_price if mark_price is not None else 0.0))
+        self.event_log.write_event(portfolio_event(now, self.portfolio.cash, self.portfolio.position.__dict__, self.portfolio.equity, price=mark_price))
 
-            # 5. Save state
-            self.save_state(now)
+        # 5. Save state
+        self.save_state(now)
 
+    def run(self):
+        for heartbeat in self.datasource:
+            self._process_heartbeat(heartbeat)
         self.event_log.close()
+
+    def run_live(self, interval_seconds=300):
+        import time
+        datasource_iter = iter(self.datasource)
+        try:
+            while True:
+                try:
+                    heartbeat = next(datasource_iter)
+                except StopIteration:
+                    break
+                self._process_heartbeat(heartbeat)
+                time.sleep(interval_seconds)
+        finally:
+            self.event_log.close()

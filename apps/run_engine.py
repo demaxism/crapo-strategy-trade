@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from adapters.datasource import BacktestDataSource
+from adapters.datasource import BacktestDataSource, LiveDataSourceImpl
+from adapters.mock_exchange import MockExchange
 from core.engine import Engine
 from core.events import event_log_reader
 from strategies.turtle import TurtleStrategy
@@ -132,10 +133,16 @@ def trades_to_dataframe(trades: List[Dict[str, Any]]) -> pd.DataFrame:
 # -------------------------------
 
 def main():
-    ap = argparse.ArgumentParser(description="Unified Engine Runner (backtest)")
+    ap = argparse.ArgumentParser(description="Unified Engine Runner (backtest/live)")
     # Core
-    ap.add_argument("--data", required=True, help="Path to CSV or Feather file with OHLCV")
-    ap.add_argument("--strategy", choices=["turtle"], default="turtle", help="Strategy to run")
+    ap.add_argument("--data", required=False, help="Path to CSV or Feather file with OHLCV (for backtest)")
+    ap.add_argument("--live", action="store_true", help="Run in live/real-time simulation mode")
+    ap.add_argument("--mock-bars-path", type=str, default=None, help="Path to CSV/Feather with bars for mock exchange (for live mode)")
+    ap.add_argument("--symbol", type=str, default="BTCUSD", help="Symbol for live mode (default: BTCUSD)")
+    ap.add_argument("--live-start", type=str, default=None, help="Live mode: start datetime (e.g. 2025-08-15T09:00:00+00:00)")
+    ap.add_argument("--live-end", type=str, default=None, help="Live mode: end datetime (e.g. 2025-08-15T18:00:00+00:00)")
+    ap.add_argument("--interval-minutes", type=int, default=5, help="Live mode: heartbeat interval in minutes")
+    ap.add_argument("--window-bars", type=int, default=20, help="Live mode: number of bars per window")
     ap.add_argument("--fee", type=float, default=0.0006, help="Per-trade proportional fee (e.g., 0.0006)")
     ap.add_argument("--slippage", type=float, default=0.0, help="Per-trade slippage proportion")
     ap.add_argument("--min-qty", type=float, default=0.0, help="Minimum order quantity")
@@ -145,7 +152,6 @@ def main():
     # Windowing and labeling
     ap.add_argument("--timeframe", default=None, help="Timeframe label (e.g., 4h). If omitted, derived from data spacing")
     ap.add_argument("--window", default="365D", help="Rolling time window (e.g., 365D). Ignored if --window-bars is set")
-    ap.add_argument("--window-bars", type=int, default=None, help="Rolling window by N bars (overrides --window)")
 
     # Backtest slicing
     ap.add_argument("--bt-from", type=str, default=None, help="Backtest start date (inclusive, e.g. 2021-01-01)")
@@ -166,7 +172,80 @@ def main():
 
     args = ap.parse_args()
 
-    # Load data
+    if args.live:
+        # Live/real-time simulation mode
+        if not args.mock_bars_path:
+            raise ValueError("--mock-bars-path is required in live mode")
+        import datetime
+
+        # Load bars for mock exchange
+        bars_df = load_ohlcv(args.mock_bars_path, tz=args.tz)
+        # Convert DataFrame to list of dicts for MockExchange
+        bars_list = []
+        for _, row in bars_df.iterrows():
+            bars_list.append({
+                "time": row["date"].to_pydatetime(),
+                "open": float(row["open"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "close": float(row["close"]),
+                "volume": float(row["volume"]),
+            })
+        bars_dict = {args.symbol: bars_list}
+
+        # Parse start/end times
+        if not args.live_start or not args.live_end:
+            raise ValueError("--live-start and --live-end are required in live mode")
+        live_start = pd.to_datetime(args.live_start, utc=True).to_pydatetime()
+        live_end = pd.to_datetime(args.live_end, utc=True).to_pydatetime()
+
+        # Instantiate mock exchange and datasource
+        exchange = MockExchange(bars_dict)
+        datasource = LiveDataSourceImpl(
+            exchange=exchange,
+            symbol=args.symbol,
+            start_time=live_start,
+            end_time=live_end,
+            interval_minutes=args.interval_minutes,
+            window_bars=args.window_bars,
+        )
+
+        # Outputs - paths
+        events_path = None if args.no_event_log else (args.save_events or f"data/log/events_live_{args.symbol}.jsonl")
+        if events_path:
+            os.makedirs(os.path.dirname(events_path), exist_ok=True)
+        os.makedirs(args.state_dir, exist_ok=True)
+        state_path = os.path.join(args.state_dir, f"live_{args.symbol}.json")
+        trades_csv_path = args.save_trades or f"data/log/trades_live_{args.symbol}.csv"
+
+        # Strategy
+        strategy = TurtleStrategy(entry_lookback=args.entry_lookback, exit_lookback=args.exit_lookback)
+
+        # Engine
+        engine = Engine(
+            datasource=datasource,
+            strategy=strategy,
+            event_log_path=events_path,
+            state_path=state_path,
+            fee=args.fee,
+            slippage=args.slippage,
+            min_qty=args.min_qty,
+            initial_cash=args.initial_cash,
+            params={"risk_per_trade": args.risk_per_trade, "timeframe": args.timeframe or "live"},
+        )
+
+        # Run live mode (real-time simulation)
+        print(f"Running in live mode: {args.symbol} from {live_start} to {live_end} (interval={args.interval_minutes}min)")
+        engine.run_live(interval_seconds=args.interval_minutes * 60)
+        print(f"Event log saved: {events_path}" if events_path else "Event log disabled (using in-memory events)")
+        print(f"State saved: {state_path}")
+
+        # No post-processing for live mode in MVP
+        return
+
+    # Backtest mode (default)
+    if not args.data:
+        raise ValueError("--data is required in backtest mode")
     df = load_ohlcv(args.data, tz=args.tz)
 
     # Filter by backtest date range if specified
