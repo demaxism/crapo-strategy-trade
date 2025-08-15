@@ -93,3 +93,18 @@ Additionally implemented (not previously listed):
   - TurtleStrategy persists and restores internal fields (entry_bar_idx, entry_price, dynamic_exit_active, stopline_active, stopline_price); includes dynamic exit and reverse stopline logic per plan, aligned to next-bar execution semantics.
 
 - wire up a CLI in apps/run_engine.py that runs a backtest using the new stack.
+
+## 2025-08-15
+
+- Added `adapters/mock_exchange.py`:
+
+  - Implements `MockExchange`, a mock exchange server for simulation.
+  - Provides `get_latest_bars(symbol, N, current_time)` to serve the latest N bars before a given time.
+  - Used for feeding strategies in real-time trading simulations.
+  - Includes example usage and mock data generation for testing.
+
+- Added `LiveDataSourceImpl` in `adapters/datasource.py`:
+  - Implements a real-time-like data source that polls a mock exchange at a heartbeat interval (e.g., every 5 minutes).
+  - Simulates live trading by fetching the latest N bars for a symbol at each tick, using `MockExchange.get_latest_bars`.
+  - Yields heartbeat dictionaries compatible with the engine, including `now`, `bars_window`, `window_info`, `this_open`, `next_open`, and `next_ts`.
+  - Designed to replace `BacktestDataSource` for real-time API polling and live simulation.
