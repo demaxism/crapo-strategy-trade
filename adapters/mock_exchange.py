@@ -19,8 +19,19 @@ class MockExchange:
         Bars must be sorted by time ascending.
         """
         all_bars = self.bars.get(symbol, [])
-        # Filter bars up to current_time
-        filtered = [bar for bar in all_bars if bar['time'] <= current_time]
+
+        # Ensure current_time is timezone-aware (assume UTC if naive)
+        if current_time.tzinfo is None or current_time.tzinfo.utcoffset(current_time) is None:
+            current_time = current_time.replace(tzinfo=datetime.timezone.utc)
+
+        # Filter bars up to current_time, ensuring bar['time'] is also timezone-aware
+        filtered = []
+        for bar in all_bars:
+            bar_time = bar['time']
+            if bar_time.tzinfo is None or bar_time.tzinfo.utcoffset(bar_time) is None:
+                bar_time = bar_time.replace(tzinfo=datetime.timezone.utc)
+            if bar_time <= current_time:
+                filtered.append(bar)
         return filtered[-N:] if N > 0 else filtered
 
 # Example usage (for testing/demo):
