@@ -3,14 +3,14 @@ import json
 from typing import Any, Dict, List, Optional
 from core.models import Portfolio, Position, Command, StrategyContext
 from core.oms import OMS
-from core.events import EventLogWriter, heartbeat_event, strategy_commands_event, order_submitted_event, fill_event, portfolio_event, state_saved_event, error_event
+from core.events import EventLogWriter, MemoryEventLogWriter, heartbeat_event, strategy_commands_event, order_submitted_event, fill_event, portfolio_event, state_saved_event, error_event
 
 class Engine:
     def __init__(
         self,
         datasource,
         strategy,
-        event_log_path: str,
+        event_log_path: Optional[str],
         state_path: str,
         fee: float = 0.0006,
         slippage: float = 0.0,
@@ -30,7 +30,10 @@ class Engine:
         )
         self.pending_orders: List[Any] = []
         self.params = params or {}
-        self.event_log = EventLogWriter(event_log_path)
+        if event_log_path:
+            self.event_log = EventLogWriter(event_log_path)
+        else:
+            self.event_log = MemoryEventLogWriter()
 
     def save_state(self, now):
         state = {

@@ -13,6 +13,31 @@ class EventLogWriter:
     def close(self):
         self.file.close()
 
+
+class NoOpEventLogWriter:
+    def write_event(self, event: Dict[str, Any]):
+        pass
+
+    def close(self):
+        pass
+
+
+class MemoryEventLogWriter:
+    def __init__(self):
+        self.events: list[Dict[str, Any]] = []
+
+    def write_event(self, event: Dict[str, Any]):
+        # Store a shallow copy to avoid accidental mutation by callers
+        self.events.append(dict(event))
+
+    def close(self):
+        # Nothing to close for in-memory storage
+        pass
+
+    def iter_events(self):
+        for ev in self.events:
+            yield ev
+
 def event_log_reader(file_path: str) -> Iterator[Dict[str, Any]]:
     with open(file_path, "r", encoding="utf-8") as f:
         for line in f:

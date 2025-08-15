@@ -162,6 +162,7 @@ def main():
     ap.add_argument("--save-trades", type=str, default=None, help="Path to save trades CSV (optional)")
     ap.add_argument("--plot", action="store_true", help="Show equity chart")
     ap.add_argument("--save-chart", action="store_true", help="Save equity chart as PNG (path auto-derived)")
+    ap.add_argument("--no-event-log", action="store_true", help="Disable saving events JSONL to disk (keep in-memory for summaries/plot)")
 
     args = ap.parse_args()
 
@@ -199,8 +200,9 @@ def main():
     print(f"Timeframe label: {tf_label}")
 
     # Outputs - paths
-    events_path = args.save_events or f"data/log/events_{data_base}_{timestamp}.jsonl"
-    os.makedirs(os.path.dirname(events_path), exist_ok=True)
+    events_path = None if args.no_event_log else (args.save_events or f"data/log/events_{data_base}_{timestamp}.jsonl")
+    if events_path:
+        os.makedirs(os.path.dirname(events_path), exist_ok=True)
     os.makedirs(args.state_dir, exist_ok=True)
     state_path = os.path.join(args.state_dir, f"{args.strategy}_{tf_label}.json")
     trades_csv_path = args.save_trades or f"data/log/trades_{data_base}_{timestamp}.csv"
@@ -230,7 +232,10 @@ def main():
 
     # Run
     engine.run()
-    print(f"Event log saved: {events_path}")
+    if events_path:
+        print(f"Event log saved: {events_path}")
+    else:
+        print("Event log disabled (using in-memory events)")
     print(f"State saved: {state_path}")
 
     # Post-process events: equity curve, trades, metrics
@@ -241,7 +246,8 @@ def main():
 
     fills: List[Dict[str, Any]] = []
 
-    for ev in event_log_reader(events_path):
+    events_iter = engine.event_log.iter_events() if events_path is None else event_log_reader(events_path)
+    for ev in events_iter:
         if ev.get("t") == "portfolio":
             ts = pd.to_datetime(ev["ts"])
             equity_times.append(ts)
