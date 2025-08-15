@@ -61,10 +61,14 @@ class TurtleStrategy(Strategy):
                     dynamic_exit = True
 
         # Stopline logic
-        if position.qty > 0 and self.entry_bar_idx is not None and (i - self.entry_bar_idx) <= 5 and not self.stopline_active:
-            if closes.iloc[-1] < self.entry_price * 0.95:
+        # 在入场后的前probation_period根k线内,如果跌破probation_watch，则在probation_high_exit设止盈试图逃走
+        probation_period = 5
+        probation_watch = 0.95
+        probation_high_exit = 0.98
+        if position.qty > 0 and self.entry_bar_idx is not None and (i - self.entry_bar_idx) <= probation_period and not self.stopline_active:
+            if closes.iloc[-1] < self.entry_price * probation_watch:
                 self.stopline_active = True
-                self.stopline_price = self.entry_price * 0.98
+                self.stopline_price = self.entry_price * probation_high_exit
 
         stopline_exit = False
         if position.qty > 0 and self.stopline_active and self.stopline_price is not None:
