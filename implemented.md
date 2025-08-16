@@ -115,7 +115,15 @@ Additionally implemented (not previously listed):
 ## 2025-08-16
 
 - Added real-time/live mode execution for the trading engine:
-  - Modified `core/engine.py` to support running in a real-time/live mode, with an infinite loop and a configurable delay (e.g., every 5 minutes) between heartbeats.
+
+- Modified `core/engine.py` to support running in a real-time/live mode, with an infinite loop and a configurable delay (e.g., every 5 minutes) between heartbeats.
   - Added a wrapper/config in `apps/run_engine.py` to run the Engine in live mode, simulating live strategy execution.
   - The loop fetches data from a mock exchange, processes strategy logic, and sends simulated orders, with fills occurring on the next tick.
   - Added a test to verify the new real-time/live mode feature.
+
+- Planned: bars data timeframe converter utility
+  - Reads a bars data Feather file (e.g., ETH_USDT-4h.feather) containing OHLCV data with a 'date' column.
+  - Accepts a target interval (e.g., 1m).
+  - Modifies the 'date' column so that the first bar keeps its original date, and each subsequent bar's date is incremented by the target interval (e.g., 1 minute), regardless of the original interval.
+  - Does not alter the OHLCV or volume data.
+  - Saves the resulting DataFrame to a CSV file.
