@@ -17,6 +17,7 @@ class Engine:
         min_qty: float = 0.0,
         initial_cash: float = 10000.0,
         params: Optional[Dict[str, Any]] = None,
+        verbose: bool = False,
     ):
         self.datasource = datasource
         self.strategy = strategy
@@ -30,6 +31,7 @@ class Engine:
         )
         self.pending_orders: List[Any] = []
         self.params = params or {}
+        self.verbose = verbose
         if event_log_path:
             self.event_log = EventLogWriter(event_log_path)
         else:
@@ -124,12 +126,66 @@ class Engine:
         # 5. Save state
         self.save_state(now)
 
+        # 6. Optional verbose output for live monitoring
+        if self.verbose:
+            self._print_heartbeat_status(now, mark_price, commands, fills)
+
+    def _print_heartbeat_status(self, now, mark_price, commands, fills):
+        """Print live status information for monitoring during real-time mode."""
+        # Only print if there are actual trading events (fills, commands, or new orders)
+        has_fills = len(fills) > 0
+        has_commands = len(commands) > 0
+        has_new_orders = len([o for o in self.pending_orders if o.status == "pending"]) > 0
+        
+        # Skip output for pure heartbeats without trading activity
+        if not (has_fills or has_commands or has_new_orders):
+            return
+            
+        timestamp = now.strftime("%Y-%m-%d %H:%M:%S")
+        price_str = f"${mark_price:.2f}" if mark_price else "N/A"
+        equity_str = f"${self.portfolio.equity:.2f}"
+        
+        # Position info
+        if self.portfolio.position.qty > 0:
+            pos_str = f"{self.portfolio.position.qty:.4f} @ ${self.portfolio.position.avg_price:.2f}"
+        else:
+            pos_str = "0"
+        
+        # Orders info
+        pending_count = len([o for o in self.pending_orders if o.status == "pending"])
+        orders_str = f"{pending_count} pending"
+        
+        # Base status line
+        status_line = f"[{timestamp}] Price: {price_str} | Equity: {equity_str} | Position: {pos_str} | Orders: {orders_str}"
+        
+        # Add fill notifications
+        if fills:
+            for fill in fills:
+                side = "BUY" if hasattr(fill, 'side') else "FILL"
+                status_line += f" | FILL: {side} {fill.qty:.4f} @ ${fill.price:.2f}"
+        
+        # Add strategy commands
+        if commands:
+            cmd_strs = []
+            for cmd in commands:
+                if cmd.type == "EnterLong":
+                    fraction = cmd.params.get("fraction", 1.0) if cmd.params else 1.0
+                    cmd_strs.append(f"ENTER({fraction:.2f})")
+                elif cmd.type == "ExitAll":
+                    cmd_strs.append("EXIT")
+                else:
+                    cmd_strs.append(cmd.type)
+            if cmd_strs:
+                status_line += f" | Commands: {', '.join(cmd_strs)}"
+        
+        print(status_line)
+
     def run(self):
         for heartbeat in self.datasource:
             self._process_heartbeat(heartbeat)
         self.event_log.close()
 
-    def run_live(self, interval_seconds=300):
+    def run_live(self, interval_seconds=300, real_time=False):
         import time
         datasource_iter = iter(self.datasource)
         try:
@@ -139,6 +195,8 @@ class Engine:
                 except StopIteration:
                     break
                 self._process_heartbeat(heartbeat)
-                time.sleep(interval_seconds)
+                # Only sleep in real-time mode, for simulation/testing we process as fast as possible
+                if real_time:
+                    time.sleep(interval_seconds)
         finally:
             self.event_log.close()

@@ -173,3 +173,84 @@ Additionally implemented (not previously listed):
   - Verify that the order is filled at t=5s (the next bar).
   - Assert that the fill event is logged and the portfolio/position is updated accordingly.
 - This integration test will ensure that the event-driven flow between the engine, OMS, and exchange works correctly in a fast, deterministic scenario.
+
+## 2025-08-16 - Mock Exchange + Live Engine + Strategy Integration Completed
+
+- **Fixed LiveDataSourceImpl data format compatibility**: Modified `adapters/datasource.py` to convert mock exchange data (list of dicts) to pandas DataFrame format expected by strategies, with proper column renaming ('time' → 'date').
+
+- **Enhanced Engine live mode for fast simulation**: Added `real_time` parameter to `core/engine.py` `run_live()` method. When `real_time=False` (default), processes heartbeats instantly without sleep delays for testing. When `real_time=True`, uses actual interval delays.
+
+- **Verified complete integration**: Created and ran comprehensive integration test showing:
+  - Mock exchange loads data from `data/ETH_USDT-1m.csv` (16,673 bars)
+  - Live data source converts exchange data to strategy-compatible format
+  - Strategy generates commands, orders submitted and filled correctly
+  - Portfolio tracking and event logging work properly
+  - Fast simulation processes instantly without real-time delays
+
+- **Integration now fully functional**: Mock exchange server + live engine + turtle strategy integration works properly. Turtle strategy requires longer time windows (2+ months) to generate signals due to its trend-following nature.
+
+
+If you have:
+
+- __Data__: `ETH_USDT-1m.csv` (1-minute bars)
+- __Setting__: `--interval-minutes 5`
+
+Here's what will happen:
+
+### Timeline Example:
+none realtime mode
+```
+Simulation Time    | Available 1m Bars | Strategy Sees
+09:00:00          | 09:00             | Last 20 bars ending at 09:00
+09:05:00          | 09:00-09:04       | Last 20 bars ending at 09:04  
+09:10:00          | 09:00-09:09       | Last 20 bars ending at 09:09
+09:15:00          | 09:00-09:14       | Last 20 bars ending at 09:14
+```
+
+## Real-Time Mode Example
+With `--interval-minutes 1` and `--real-time`:
+
+```javascript
+[Real Time] | [Simulation Time] | Action
+00:00:00   | 2023-01-01 00:01  | Process heartbeat, then sleep 60s
+00:01:00   | 2023-01-01 00:02  | Process heartbeat, then sleep 60s  
+00:02:00   | 2023-01-01 00:03  | Process heartbeat, then sleep 60s
+...        | ...               | ...
+```
+
+So a 1-hour simulation would take 1 real hour to complete.
+
+##
+
+simple one-command execution, live test mode (Fast Simulation):
+```
+python -m apps.run_engine \
+  --live \
+  --mock-bars-path "data/ETH_USDT-1m.csv" \
+  --symbol "ETH_USDT" \
+  --strategy "turtle" \
+  --live-start "2018-01-01T00:00:00+00:00" \
+  --live-end "2023-01-02T00:00:00+00:00" \
+  --interval-minutes 1 \
+  --window-bars 100 \
+  --entry-lookback 55 \
+  --exit-lookback 20
+```
+This single command will:
+1. Load your CSV data into the mock exchange and launch mock exchange
+2. Create the turtle strategy
+3. Run the live simulation
+4. Generate all output files (events, trades, state)
+
+Real-Time Mode (Waits Between Heartbeats):
+python apps/run_engine.py \
+  --live \
+  --real-time \
+  --verbose \
+  --mock-bars-path "data/ETH_USDT-1m.csv" \
+  --symbol "ETH_USDT" \
+  --strategy "turtle" \
+  --live-start "2023-01-01T00:00:00+00:00" \
+  --live-end "2023-01-01T01:00:00+00:00" \
+  --interval-minutes 1
+

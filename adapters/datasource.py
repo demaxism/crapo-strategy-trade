@@ -67,15 +67,23 @@ class LiveDataSourceImpl(DataSource):
         import datetime
         now = self.start_time
         while now <= self.end_time:
-            bars_window = self.exchange.get_latest_bars(self.symbol, self.window_bars, now)
+            bars_list = self.exchange.get_latest_bars(self.symbol, self.window_bars, now)
+            # Convert list of dicts to DataFrame for compatibility with strategies
+            if bars_list:
+                bars_window = pd.DataFrame(bars_list)
+                # Rename 'time' column to 'date' to match expected format
+                bars_window = bars_window.rename(columns={'time': 'date'})
+            else:
+                bars_window = pd.DataFrame(columns=['date', 'open', 'high', 'low', 'close', 'volume'])
+            
             window_info = {
                 "type": "bars",
                 "len": self.window_bars,
-                "start": str(bars_window[0]['time']) if bars_window else None,
-                "end": str(bars_window[-1]['time']) if bars_window else None,
-                "n": len(bars_window)
+                "start": str(bars_list[0]['time']) if bars_list else None,
+                "end": str(bars_list[-1]['time']) if bars_list else None,
+                "n": len(bars_list)
             }
-            this_open = bars_window[-1]['open'] if bars_window else None
+            this_open = bars_list[-1]['open'] if bars_list else None
             # Simulate next_open and next_ts (look ahead one interval)
             next_time = now + datetime.timedelta(minutes=self.interval_minutes)
             next_bars = self.exchange.get_latest_bars(self.symbol, 1, next_time)

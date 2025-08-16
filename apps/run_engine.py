@@ -145,6 +145,8 @@ def main():
     # Core
     ap.add_argument("--data", required=False, help="Path to CSV or Feather file with OHLCV (for backtest)")
     ap.add_argument("--live", action="store_true", help="Run in live/real-time simulation mode")
+    ap.add_argument("--real-time", action="store_true", help="Enable real-time mode (wait between heartbeats, only for live mode)")
+    ap.add_argument("--verbose", action="store_true", help="Enable verbose output showing live trading status")
     ap.add_argument("--mock-bars-path", type=str, default=None, help="Path to CSV/Feather with bars for mock exchange (for live mode)")
     ap.add_argument("--symbol", type=str, default="BTCUSD", help="Symbol for live mode (default: BTCUSD)")
     ap.add_argument("--live-start", type=str, default=None, help="Live mode: start datetime (e.g. 2025-08-15T09:00:00+00:00)")
@@ -241,11 +243,15 @@ def main():
             min_qty=args.min_qty,
             initial_cash=args.initial_cash,
             params={"risk_per_trade": args.risk_per_trade, "timeframe": args.timeframe or "live"},
+            verbose=args.verbose,
         )
 
         # Run live mode (real-time simulation)
-        print(f"Running in live mode: {args.symbol} from {live_start} to {live_end} (interval={args.interval_minutes}min)")
-        engine.run_live(interval_seconds=args.interval_minutes * 60)
+        mode_desc = "real-time" if args.real_time else "fast simulation"
+        print(f"Running in live mode ({mode_desc}): {args.symbol} from {live_start} to {live_end} (interval={args.interval_minutes}min)")
+        if args.real_time:
+            print(f"⏰ Real-time mode enabled: Each heartbeat will wait {args.interval_minutes} minute(s)")
+        engine.run_live(interval_seconds=args.interval_minutes * 60, real_time=args.real_time)
         print(f"Event log saved: {events_path}" if events_path else "Event log disabled (using in-memory events)")
         print(f"State saved: {state_path}")
 
