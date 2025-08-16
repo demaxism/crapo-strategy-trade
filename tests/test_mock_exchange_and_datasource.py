@@ -178,5 +178,22 @@ class TestEngineLiveMode(unittest.TestCase):
             fill_events = [e for e in events if '"t": "fill"' in e]
             self.assertGreaterEqual(len(fill_events), 1)
 
+class TestMockExchangeConfigInit(unittest.TestCase):
+    def test_init_from_config_and_mocked_time(self):
+        import os
+        from adapters.mock_exchange import MockExchange
+
+        # Assumes mock_exchange_config.json and data/ETH_USDT-1m.csv exist
+        mock = MockExchange.from_config("mock_exchange_config.json")
+        symbol = list(mock.bars.keys())[0]
+        # Check that current_time is set (from config or first bar)
+        self.assertIsNotNone(mock.get_current_time())
+        # Get the latest 3 bars at the mocked time
+        bars = mock.get_latest_bars(symbol, 3)
+        self.assertTrue(len(bars) <= 3)
+        # All bars should be <= current_time
+        for bar in bars:
+            self.assertLessEqual(bar["time"], mock.get_current_time())
+
 if __name__ == "__main__":
     unittest.main()

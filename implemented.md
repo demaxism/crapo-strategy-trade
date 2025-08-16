@@ -127,3 +127,13 @@ Additionally implemented (not previously listed):
   - Modifies the 'date' column so that the first bar keeps its original date, and each subsequent bar's date is incremented by the target interval (e.g., 1 minute), regardless of the original interval.
   - Does not alter the OHLCV or volume data.
   - Saves the resulting DataFrame to a CSV file.
+
+## Mock Exchange Configurable Start with Bar Data
+
+- Added a configuration file for the mock exchange, allowing users to specify:
+  - The path to the quote/bar data file to load (e.g., data/ETH_USDT-1m.csv)
+  - The mocked current time to start the exchange from (optional; if not specified, starts at the first bar's time)
+- Updated the mock exchange to:
+  - Load the specified bar data at initialization
+  - Set its internal current time to the mocked time or the first bar's time
+  - Locate the corresponding bar in the data and proceed as if time is moving forward from that point
