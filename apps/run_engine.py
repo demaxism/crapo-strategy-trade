@@ -158,6 +158,7 @@ def main():
     ap.add_argument("--bt-to", type=str, default=None, help="Backtest end date (inclusive, e.g. 2022-01-01)")
 
     # Strategy params
+    ap.add_argument("--strategy", type=str, default="turtle", help="Trading strategy to use (available: turtle)")
     ap.add_argument("--risk-per-trade", type=float, default=1.0, help="Fraction of cash to allocate per entry [0-1]")
     ap.add_argument("--entry-lookback", type=int, default=55, help="Turtle entry lookback (bars)")
     ap.add_argument("--exit-lookback", type=int, default=20, help="Turtle exit lookback (bars)")
