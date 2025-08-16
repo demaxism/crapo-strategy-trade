@@ -24,7 +24,7 @@ class OMS:
                     side="BUY",
                     qty=qty,
                     price=px,
-                    exec_at_bar=next_ts,
+                    exec_at_ts=next_ts,
                     status="pending"
                 ))
             elif cmd.type == "ExitAll":
@@ -34,7 +34,7 @@ class OMS:
                         side="SELL",
                         qty=portfolio.position.qty,
                         price=px,
-                        exec_at_bar=next_ts,
+                        exec_at_ts=next_ts,
                         status="pending"
                     ))
         return orders
@@ -42,7 +42,7 @@ class OMS:
     def fill_orders(self, orders: List[Order], now: pd.Timestamp, base_open: float) -> List[Fill]:
         fills = []
         for order in orders:
-            if order.status == "pending" and order.exec_at_bar == now:
+            if order.status == "pending" and order.exec_at_ts <= now:
                 exec_price = base_open * (1 + self.slippage) if order.side == "BUY" else base_open * (1 - self.slippage)
                 fee = abs(order.qty * base_open) * self.fee
                 fills.append(Fill(

@@ -149,3 +149,12 @@ Additionally implemented (not previously listed):
     * The historical 50 bars prices (if available)
   - The web page will be dynamically generated from the mock exchange's internal state.
   - The server will run alongside the mock exchange logic, allowing real-time inspection of the simulated market state.
+
+---
+
+## Planned: Modify OMS to Simulate Real-Time Execution
+
+- Update `core/oms.py` to support real-time order execution at the next heartbeat.
+- Orders will be stored with an `exec_at_ts` (execution timestamp) when submitted.
+- On each heartbeat, the OMS will check all pending orders, and if `exec_at_ts <= now`, the order will be filled using the open price of the current bar.
+- This change generalizes the fill logic to work with real-time heartbeats, not just bar-based backtests, enabling more accurate simulation of live trading conditions.

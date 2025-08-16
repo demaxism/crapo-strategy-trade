@@ -32,7 +32,7 @@ class Order:
     side: str  # "BUY" or "SELL"
     qty: float
     price: float
-    exec_at_bar: pd.Timestamp
+    exec_at_ts: pd.Timestamp
     status: str = "pending"
 
 @dataclass
