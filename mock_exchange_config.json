@@ -1,4 +1,4 @@
 {
-  "bar_data_path": "data/ETH_USDT-1m.csv",
+  "bar_data_path": "data/ETH_USDT-4h.feather",
   "mocked_current_time": null
 }

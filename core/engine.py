@@ -32,6 +32,7 @@ class Engine:
         self.pending_orders: List[Any] = []
         self.params = params or {}
         self.verbose = verbose
+        self.trade_count = 0  # Track total number of trades
         if event_log_path:
             self.event_log = EventLogWriter(event_log_path)
         else:
@@ -50,6 +51,7 @@ class Engine:
             "strategy_state": self.strategy.save_state(),
             "pending_orders": [order.__dict__ for order in self.pending_orders],
             "params": self.params,
+            "trade_count": self.trade_count,
         }
         os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
         with open(self.state_path, "w", encoding="utf-8") as f:
@@ -69,6 +71,7 @@ class Engine:
         self.strategy.load_state(state.get("strategy_state", {}))
         self.pending_orders = state.get("pending_orders", [])
         self.params = state.get("params", {})
+        self.trade_count = state.get("trade_count", 0)
 
     def _process_heartbeat(self, heartbeat):
         now = heartbeat["now"]
@@ -86,6 +89,8 @@ class Engine:
                 if fill_list:
                     fills.extend(fill_list)
                     self.oms.update_portfolio(self.portfolio, fill_list, order.side)
+                    # Increment trade count for each fill
+                    self.trade_count += len(fill_list)
                     # Log each fill with executed price and side
                     for f in fill_list:
                         self.event_log.write_event(fill_event(now, order.side, f.price, f.qty, f.fee))
@@ -138,8 +143,8 @@ class Engine:
         has_new_orders = len([o for o in self.pending_orders if o.status == "pending"]) > 0
         
         # Skip output for pure heartbeats without trading activity
-        if not (has_fills or has_commands or has_new_orders):
-            return
+        # if not (has_fills or has_commands or has_new_orders):
+        #     return
             
         timestamp = now.strftime("%Y-%m-%d %H:%M:%S")
         price_str = f"${mark_price:.2f}" if mark_price else "N/A"
@@ -156,7 +161,7 @@ class Engine:
         orders_str = f"{pending_count} pending"
         
         # Base status line
-        status_line = f"[{timestamp}] Price: {price_str} | Equity: {equity_str} | Position: {pos_str} | Orders: {orders_str}"
+        status_line = f"[{timestamp}] Price: {price_str} | Equity: {equity_str} | Position: {pos_str} | Orders: {orders_str} | Trades: {self.trade_count}"
         
         # Add fill notifications
         if fills:
@@ -198,5 +203,8 @@ class Engine:
                 # Only sleep in real-time mode, for simulation/testing we process as fast as possible
                 if real_time:
                     time.sleep(interval_seconds)
+                # comment below if want to simulation/testing faster
+                else:
+                    time.sleep(0.1)
         finally:
             self.event_log.close()
