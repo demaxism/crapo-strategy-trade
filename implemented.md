@@ -158,3 +158,18 @@ Additionally implemented (not previously listed):
 - Orders will be stored with an `exec_at_ts` (execution timestamp) when submitted.
 - On each heartbeat, the OMS will check all pending orders, and if `exec_at_ts <= now`, the order will be filled using the open price of the current bar.
 - This change generalizes the fill logic to work with real-time heartbeats, not just bar-based backtests, enabling more accurate simulation of live trading conditions.
+
+---
+
+## Planned: Integration Test for Engine, OMS, and Mocked Exchange
+
+- Add a new integration test to verify that the engine, OMS, and mocked exchange work together as intended.
+- The test will use a mocked exchange configured to provide bar data at a 5-second interval, allowing the test to complete quickly.
+- The scenario will simulate issuing a buy signal at the first bar, then check that the order is filled at the next bar (i.e., after 5 seconds).
+- The test will:
+  - Set up the engine with the OMS and mocked exchange.
+  - Feed in a small set of 5-second bars (can be generated in-memory for the test).
+  - Issue a buy command at t=0.
+  - Verify that the order is filled at t=5s (the next bar).
+  - Assert that the fill event is logged and the portfolio/position is updated accordingly.
+- This integration test will ensure that the event-driven flow between the engine, OMS, and exchange works correctly in a fast, deterministic scenario.

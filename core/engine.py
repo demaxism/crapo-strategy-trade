@@ -79,7 +79,7 @@ class Engine:
         # 1. Fill orders scheduled for this open
         fills = []
         for order in list(self.pending_orders):
-            if order.exec_at_bar == now and order.status == "pending":
+            if order.exec_at_ts == now and order.status == "pending":
                 fill_list = self.oms.fill_orders([order], now, this_open)
                 if fill_list:
                     fills.extend(fill_list)
@@ -106,7 +106,7 @@ class Engine:
         orders = self.oms.process_commands(commands, self.portfolio, next_open, next_ts)
         for order in orders:
             self.pending_orders.append(order)
-            self.event_log.write_event(order_submitted_event(now, order.side, order.qty, order.exec_at_bar))
+            self.event_log.write_event(order_submitted_event(now, order.side, order.qty, order.exec_at_ts))
 
         # 4. Mark-to-market equity and log portfolio snapshot
         mark_price = None
