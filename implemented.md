@@ -137,3 +137,15 @@ Additionally implemented (not previously listed):
   - Load the specified bar data at initialization
   - Set its internal current time to the mocked time or the first bar's time
   - Locate the corresponding bar in the data and proceed as if time is moving forward from that point
+
+## 2025-08-16
+
+- Planned: Add a simple web server to the mock exchange
+
+  - Integrate a minimal web server (e.g., using Flask or Python's http.server) into the mock exchange (adapters/mock_exchange.py or a new module).
+  - The server will listen on http://localhost:8001 and serve a web page displaying:
+    * The mocked current time
+    * The current price
+    * The historical 50 bars prices (if available)
+  - The web page will be dynamically generated from the mock exchange's internal state.
+  - The server will run alongside the mock exchange logic, allowing real-time inspection of the simulated market state.
