@@ -128,6 +128,14 @@ def trades_to_dataframe(trades: List[Dict[str, Any]]) -> pd.DataFrame:
     return pd.DataFrame(trades)
 
 
+def create_strategy(strategy_name: str, entry_lookback: int, exit_lookback: int):
+    """Factory function to create strategy instances based on name."""
+    if strategy_name == "turtle":
+        return TurtleStrategy(entry_lookback=entry_lookback, exit_lookback=exit_lookback)
+    else:
+        raise ValueError(f"Unsupported strategy: {strategy_name}")
+
+
 # -------------------------------
 # Runner (CLI)
 # -------------------------------
@@ -142,7 +150,7 @@ def main():
     ap.add_argument("--live-start", type=str, default=None, help="Live mode: start datetime (e.g. 2025-08-15T09:00:00+00:00)")
     ap.add_argument("--live-end", type=str, default=None, help="Live mode: end datetime (e.g. 2025-08-15T18:00:00+00:00)")
     ap.add_argument("--interval-minutes", type=int, default=5, help="Live mode: heartbeat interval in minutes")
-    ap.add_argument("--window-bars", type=int, default=20, help="Live mode: number of bars per window")
+    ap.add_argument("--window-bars", type=int, default=None, help="Number of bars per window (overrides --window). Default: None for backtest (uses time window), 20 for live mode")
     ap.add_argument("--fee", type=float, default=0.0006, help="Per-trade proportional fee (e.g., 0.0006)")
     ap.add_argument("--slippage", type=float, default=0.0, help="Per-trade slippage proportion")
     ap.add_argument("--min-qty", type=float, default=0.0, help="Minimum order quantity")
@@ -208,7 +216,7 @@ def main():
             start_time=live_start,
             end_time=live_end,
             interval_minutes=args.interval_minutes,
-            window_bars=args.window_bars,
+            window_bars=args.window_bars if args.window_bars is not None else 20,
         )
 
         # Outputs - paths
@@ -220,7 +228,7 @@ def main():
         trades_csv_path = args.save_trades or f"data/log/trades_live_{args.symbol}.csv"
 
         # Strategy
-        strategy = TurtleStrategy(entry_lookback=args.entry_lookback, exit_lookback=args.exit_lookback)
+        strategy = create_strategy(args.strategy, args.entry_lookback, args.exit_lookback)
 
         # Engine
         engine = Engine(
@@ -292,10 +300,7 @@ def main():
     datasource = BacktestDataSource(df=df, window=args.window, window_bars=args.window_bars)
 
     # Strategy
-    if args.strategy == "turtle":
-        strategy = TurtleStrategy(entry_lookback=args.entry_lookback, exit_lookback=args.exit_lookback)
-    else:
-        raise ValueError(f"Unsupported strategy: {args.strategy}")
+    strategy = create_strategy(args.strategy, args.entry_lookback, args.exit_lookback)
 
     # Engine
     engine = Engine(
