@@ -143,8 +143,8 @@ class Engine:
         has_new_orders = len([o for o in self.pending_orders if o.status == "pending"]) > 0
         
         # Skip output for pure heartbeats without trading activity
-        # if not (has_fills or has_commands or has_new_orders):
-        #     return
+        if not (has_fills or has_commands or has_new_orders):
+            return
             
         timestamp = now.strftime("%Y-%m-%d %H:%M:%S")
         price_str = f"${mark_price:.2f}" if mark_price else "N/A"
